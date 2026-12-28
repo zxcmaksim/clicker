@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   ArrowLeftRight,
   Bot,
+  ChevronsUp,
   CircleAlert,
   Coins,
   Gem,
@@ -202,6 +203,26 @@ function pluralizeRu(
   return many;
 }
 
+function countMaxPurchases(
+  resource: number,
+  startLevel: number,
+  costAt: (level: number) => number
+): number {
+  let remaining = resource;
+  let level = startLevel;
+  let bought = 0;
+  while (level < MAX_LEVEL) {
+    const cost = costAt(level);
+    if (remaining < cost) {
+      break;
+    }
+    remaining -= cost;
+    level += 1;
+    bought += 1;
+  }
+  return bought;
+}
+
 export function ClickerGame() {
   const save = useSyncExternalStore(
     subscribeToSave,
@@ -232,6 +253,17 @@ export function ClickerGame() {
   const canBuyMine = mineUnlocked && diamonds >= mineCost;
   const canUnlockMine = !mineUnlocked && diamonds >= MINE_UNLOCK_COST;
   const canExchange = score >= EXCHANGE_COST;
+  const upgradeMaxCount = countMaxPurchases(
+    score,
+    level,
+    (l) => BASE_COST * 2 ** l
+  );
+  const mineMaxCount = mineUnlocked
+    ? countMaxPurchases(diamonds, mineLevel, (l) => 2 ** l)
+    : 0;
+  const autoMaxCount = countMaxPurchases(emeralds, autoLevel, (l) => 2 ** l);
+  const diamondsMaxCount = Math.floor(score / EXCHANGE_COST);
+  const emeraldsMaxCount = Math.floor(diamonds / EMERALD_COST);
   const autoSpeed = autoLevel > 0 ? 2 ** (autoLevel - 1) : 0;
   const autoCost = 2 ** autoLevel;
   const canBuyAuto = autoLevel < MAX_LEVEL && emeralds >= autoCost;
@@ -315,6 +347,20 @@ export function ClickerGame() {
     });
   };
 
+  const buyUpgradeMax = () => {
+    const count = upgradeMaxCount;
+    if (count === 0) {
+      return;
+    }
+    const spent = BASE_COST * (2 ** (level + count) - 2 ** level);
+    writeSave({
+      ...save,
+      level: level + count,
+      score: score - spent,
+      diamonds: diamonds + count,
+    });
+  };
+
   const buyMineUpgrade = () => {
     if (!canBuyMine) {
       return;
@@ -323,6 +369,19 @@ export function ClickerGame() {
       ...save,
       diamonds: diamonds - mineCost,
       mineLevel: Math.min(mineLevel + 1, MAX_LEVEL),
+    });
+  };
+
+  const buyMineUpgradeMax = () => {
+    const count = mineMaxCount;
+    if (count === 0) {
+      return;
+    }
+    const spent = 2 ** (mineLevel + count) - 2 ** mineLevel;
+    writeSave({
+      ...save,
+      diamonds: diamonds - spent,
+      mineLevel: mineLevel + count,
     });
   };
 
@@ -348,6 +407,18 @@ export function ClickerGame() {
     });
   };
 
+  const exchangeAllForDiamonds = () => {
+    const count = Math.floor(score / EXCHANGE_COST);
+    if (count === 0) {
+      return;
+    }
+    writeSave({
+      ...save,
+      score: score - count * EXCHANGE_COST,
+      diamonds: diamonds + count,
+    });
+  };
+
   const exchangeDiamondsForEmerald = () => {
     if (diamonds < EMERALD_COST) {
       return;
@@ -359,6 +430,18 @@ export function ClickerGame() {
     });
   };
 
+  const exchangeAllForEmeralds = () => {
+    const count = Math.floor(diamonds / EMERALD_COST);
+    if (count === 0) {
+      return;
+    }
+    writeSave({
+      ...save,
+      diamonds: diamonds - count * EMERALD_COST,
+      emeralds: emeralds + count,
+    });
+  };
+
   const buyAutoUpgrade = () => {
     if (!canBuyAuto) {
       return;
@@ -367,6 +450,20 @@ export function ClickerGame() {
       ...save,
       emeralds: emeralds - autoCost,
       autoLevel: Math.min(autoLevel + 1, MAX_LEVEL),
+      autoEnabled: autoEnabled || autoLevel === 0,
+    });
+  };
+
+  const buyAutoUpgradeMax = () => {
+    const count = autoMaxCount;
+    if (count === 0) {
+      return;
+    }
+    const spent = 2 ** (autoLevel + count) - 2 ** autoLevel;
+    writeSave({
+      ...save,
+      emeralds: emeralds - spent,
+      autoLevel: autoLevel + count,
       autoEnabled: autoEnabled || autoLevel === 0,
     });
   };
@@ -516,6 +613,17 @@ export function ClickerGame() {
                   ? "Улучшить клик!"
                   : `Купить за ${formatNumber(upgradeCost)} ${pluralizeRu(upgradeCost, "очко", "очка", "очков")}`}
               </Button>
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={buyUpgradeMax}
+                disabled={upgradeMaxCount === 0}
+              >
+                <ChevronsUp className="h-4 w-4" />
+                {upgradeMaxCount > 0
+                  ? `Улучшить максимум (×${formatNumber(upgradeMaxCount)})`
+                  : "Купить максимум"}
+              </Button>
               <div className="space-y-1">
                 <div className="h-2 overflow-hidden rounded-full bg-muted">
                   <div
@@ -599,6 +707,17 @@ export function ClickerGame() {
                     {canBuyMine
                       ? "Улучшить шахту!"
                       : `Купить за ${formatNumber(mineCost)} ${pluralizeRu(mineCost, "алмаз", "алмаза", "алмазов")}`}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={buyMineUpgradeMax}
+                    disabled={mineMaxCount === 0}
+                  >
+                    <ChevronsUp className="h-4 w-4" />
+                    {mineMaxCount > 0
+                      ? `Улучшить максимум (×${formatNumber(mineMaxCount)})`
+                      : "Купить максимум"}
                   </Button>
                   <p className="text-xs text-muted-foreground">
                     {canBuyMine
@@ -716,6 +835,17 @@ export function ClickerGame() {
                   ? "Обменять на алмаз!"
                   : `Накопи ещё ${formatNumber(EXCHANGE_COST - score)} ${pluralizeRu(EXCHANGE_COST - score, "очко", "очка", "очков")}`}
               </Button>
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={exchangeAllForDiamonds}
+                disabled={diamondsMaxCount === 0}
+              >
+                <ChevronsUp className="h-4 w-4" />
+                {diamondsMaxCount > 0
+                  ? `Обменять максимум (×${formatNumber(diamondsMaxCount)})`
+                  : "Обменять максимум"}
+              </Button>
               <p className="text-xs text-muted-foreground">
                 Обмен тратит очки — они же нужны для улучшений клика.
               </p>
@@ -752,6 +882,17 @@ export function ClickerGame() {
                 {diamonds >= EMERALD_COST
                   ? "Обменять на изумруд!"
                   : `Накопи ещё ${formatNumber(EMERALD_COST - diamonds)} ${pluralizeRu(EMERALD_COST - diamonds, "алмаз", "алмаза", "алмазов")}`}
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={exchangeAllForEmeralds}
+                disabled={emeraldsMaxCount === 0}
+              >
+                <ChevronsUp className="h-4 w-4" />
+                {emeraldsMaxCount > 0
+                  ? `Обменять максимум (×${formatNumber(emeraldsMaxCount)})`
+                  : "Обменять максимум"}
               </Button>
               <p className="text-xs text-muted-foreground">
                 Изумруды тратятся только на автокликер.
@@ -831,6 +972,17 @@ export function ClickerGame() {
                       ? "Улучшить автокликер!"
                       : `Купить за ${formatNumber(autoCost)} ${pluralizeRu(autoCost, "изумруд", "изумруда", "изумрудов")}`}
                   </Button>
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={buyAutoUpgradeMax}
+                    disabled={autoMaxCount === 0}
+                  >
+                    <ChevronsUp className="h-4 w-4" />
+                    {autoMaxCount > 0
+                      ? `Улучшить максимум (×${formatNumber(autoMaxCount)})`
+                      : "Купить максимум"}
+                  </Button>
                   <p className="text-xs text-muted-foreground">
                     {canBuyAuto
                       ? "Изумрудов хватает — улучшай!"
@@ -861,6 +1013,17 @@ export function ClickerGame() {
                     {canBuyAuto
                       ? "Купить автокликер!"
                       : `Купить за ${formatNumber(autoCost)} ${pluralizeRu(autoCost, "изумруд", "изумруда", "изумрудов")}`}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={buyAutoUpgradeMax}
+                    disabled={autoMaxCount === 0}
+                  >
+                    <ChevronsUp className="h-4 w-4" />
+                    {autoMaxCount > 0
+                      ? `Улучшить максимум (×${formatNumber(autoMaxCount)})`
+                      : "Купить максимум"}
                   </Button>
                   <p className="text-xs text-muted-foreground">
                     {canBuyAuto
