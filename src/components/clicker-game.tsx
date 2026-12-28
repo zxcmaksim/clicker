@@ -634,8 +634,9 @@ export function ClickerGame() {
               Обменник
             </CardTitle>
             <CardDescription>
-              Меняй накопленные клики на алмазы. Курс фиксированный:{" "}
-              {EXCHANGE_LABEL} кликов за 1 алмаз.
+              Меняй накопленные клики на алмазы, а алмазы — на изумруды для
+              автокликера. Курс фиксированный: {EXCHANGE_LABEL} кликов за 1
+              алмаз и {EMERALD_COST} алмаза за 1 изумруд.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-4">
