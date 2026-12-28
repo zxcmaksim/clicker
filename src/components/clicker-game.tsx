@@ -211,7 +211,6 @@ export function ClickerGame() {
     score,
     level,
     clicks,
-    pendingClicks,
     diamonds,
     mineLevel,
     mineUnlocked,
