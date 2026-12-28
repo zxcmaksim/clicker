@@ -20,6 +20,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type MouseEvent,
 } from "react";
 
@@ -41,20 +42,7 @@ type FloatingPoint = {
   text: string;
 };
 
-function formatNumber(value: number): string {
-  const units = ["", "K", "M", "B", "T", "Qa"];
-  let unitIndex = 0;
-  let scaled = value;
-  while (scaled >= 1000 && unitIndex < units.length - 1) {
-    scaled /= 1000;
-    unitIndex += 1;
-  }
-  if (unitIndex === 0) {
-    return String(Math.floor(scaled));
-  }
-  const digits = scaled < 10 ? 2 : scaled < 100 ? 1 : 0;
-  return `${scaled.toFixed(digits)}${units[unitIndex]}`;
-}
+const EMPTY_SAVE: SaveData = { score: 0, level: 0, clicks: 0 };
 
 function sanitizeSave(raw: unknown): SaveData | null {
   if (typeof raw !== "object" || raw === null) {
@@ -74,16 +62,87 @@ function sanitizeSave(raw: unknown): SaveData | null {
   return {
     score: Math.min(safeScore, Number.MAX_SAFE_INTEGER),
     level: Math.min(safeLevel, MAX_LEVEL),
-    clicks: safeClicks,
+    clicks: Math.min(safeClicks, Number.MAX_SAFE_INTEGER),
   };
 }
 
+function readSave(): SaveData {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      return EMPTY_SAVE;
+    }
+    return sanitizeSave(JSON.parse(raw)) ?? EMPTY_SAVE;
+  } catch {
+    // Повреждённое сохранение не должно ломать игру — начинаем с нуля.
+    return EMPTY_SAVE;
+  }
+}
+
+// Кэш обязателен: getSnapshot должен возвращать стабильную ссылку между
+// рендерами, иначе React зациклится на перерисовках.
+let cachedSave: SaveData | null = null;
+const saveListeners = new Set<() => void>();
+
+function getSaveSnapshot(): SaveData {
+  if (cachedSave === null) {
+    cachedSave = readSave();
+  }
+  return cachedSave;
+}
+
+function getServerSaveSnapshot(): SaveData {
+  return EMPTY_SAVE;
+}
+
+function writeSave(next: SaveData) {
+  cachedSave = next;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Например, приватный режим браузера — играем без сохранения.
+  }
+  saveListeners.forEach((listener) => listener());
+}
+
+function subscribeToSave(callback: () => void): () => void {
+  saveListeners.add(callback);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === STORAGE_KEY || event.key === null) {
+      cachedSave = readSave();
+      saveListeners.forEach((listener) => listener());
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    saveListeners.delete(callback);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function formatNumber(value: number): string {
+  const units = ["", "K", "M", "B", "T", "Qa"];
+  let unitIndex = 0;
+  let scaled = value;
+  while (scaled >= 1000 && unitIndex < units.length - 1) {
+    scaled /= 1000;
+    unitIndex += 1;
+  }
+  if (unitIndex === 0) {
+    return String(Math.floor(scaled));
+  }
+  const digits = scaled < 10 ? 2 : scaled < 100 ? 1 : 0;
+  return `${scaled.toFixed(digits)}${units[unitIndex]}`;
+}
+
 export function ClickerGame() {
-  const [score, setScore] = useState(0);
-  const [level, setLevel] = useState(0);
-  const [clicks, setClicks] = useState(0);
+  const save = useSyncExternalStore(
+    subscribeToSave,
+    getSaveSnapshot,
+    getServerSaveSnapshot
+  );
+  const { score, level, clicks } = save;
   const [floats, setFloats] = useState<FloatingPoint[]>([]);
-  const [loaded, setLoaded] = useState(false);
 
   const nextFloatId = useRef(0);
   const floatTimers = useRef<Set<number>>(new Set());
@@ -91,37 +150,6 @@ export function ClickerGame() {
   const clickPower = 2 ** level;
   const upgradeCost = BASE_COST * 2 ** level;
   const canBuy = score >= upgradeCost;
-
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const save = sanitizeSave(JSON.parse(raw));
-        if (save) {
-          setScore(save.score);
-          setLevel(save.level);
-          setClicks(save.clicks);
-        }
-      }
-    } catch {
-      // Повреждённое сохранение не должно ломать игру — начинаем с нуля.
-    }
-    setLoaded(true);
-  }, []);
-
-  useEffect(() => {
-    if (!loaded) {
-      return;
-    }
-    try {
-      window.localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ score, level, clicks } satisfies SaveData)
-      );
-    } catch {
-      // Например, приватный режим браузера — играем без сохранения.
-    }
-  }, [score, level, clicks, loaded]);
 
   useEffect(() => {
     const timers = floatTimers.current;
@@ -132,8 +160,11 @@ export function ClickerGame() {
   }, []);
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
-    setScore((current) => current + clickPower);
-    setClicks((current) => current + 1);
+    writeSave({
+      score: score + clickPower,
+      level,
+      clicks: clicks + 1,
+    });
 
     const rect = event.currentTarget.getBoundingClientRect();
     const hasPointer = !(event.clientX === 0 && event.clientY === 0);
@@ -156,14 +187,15 @@ export function ClickerGame() {
     if (!canBuy) {
       return;
     }
-    setScore((current) => current - upgradeCost);
-    setLevel((current) => Math.min(current + 1, MAX_LEVEL));
+    writeSave({
+      score: score - upgradeCost,
+      level: Math.min(level + 1, MAX_LEVEL),
+      clicks,
+    });
   };
 
   const resetProgress = () => {
-    setScore(0);
-    setLevel(0);
-    setClicks(0);
+    writeSave(EMPTY_SAVE);
     setFloats([]);
   };
 
