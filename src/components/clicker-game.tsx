@@ -809,7 +809,7 @@ export function ClickerGame() {
                   <p className="text-xs text-muted-foreground">
                     {canBuyAuto
                       ? "Изумрудов хватает — улучшай!"
-                      : `Ещё ${formatNumber(autoCost - emeralds)} ${pluralizeRu(autoCost - emeralds, "изумруд", "изумруда", "изумрудов')} до улучшения`}
+                      : `Ещё ${formatNumber(autoCost - emeralds)} ${pluralizeRu(autoCost - emeralds, "изумруд", "изумруда", "изумрудов")} до улучшения`}
                   </p>
                 </div>
               </>
