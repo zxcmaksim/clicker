@@ -46,7 +46,6 @@ type SaveData = {
   score: number;
   level: number;
   clicks: number;
-  pendingClicks: number;
   diamonds: number;
   mineLevel: number;
   mineUnlocked: boolean;
@@ -66,7 +65,6 @@ const EMPTY_SAVE: SaveData = {
   score: 0,
   level: 0,
   clicks: 0,
-  pendingClicks: 0,
   diamonds: 0,
   mineLevel: 0,
   mineUnlocked: false,
@@ -96,11 +94,15 @@ function sanitizeSave(raw: unknown): SaveData | null {
       ? Math.max(0, Math.floor(value))
       : 0;
   const safeMineLevel = Math.min(toInt(mineLevel), MAX_LEVEL);
+  // В старых сохранениях покупки копились отдельно от очков — переносим
+  // этот запас в очки, чтобы накопления не пропали после перехода.
   return {
-    score: Math.min(toInt(score), Number.MAX_SAFE_INTEGER),
+    score: Math.min(
+      toInt(score) + toInt(pendingClicks),
+      Number.MAX_SAFE_INTEGER
+    ),
     level: Math.min(toInt(level), MAX_LEVEL),
     clicks: Math.min(toInt(clicks), Number.MAX_SAFE_INTEGER),
-    pendingClicks: Math.min(toInt(pendingClicks), Number.MAX_SAFE_INTEGER),
     diamonds: Math.min(toInt(diamonds), Number.MAX_SAFE_INTEGER),
     mineLevel: safeMineLevel,
     mineUnlocked: mineUnlocked === true,
@@ -209,7 +211,6 @@ export function ClickerGame() {
     score,
     level,
     clicks,
-    pendingClicks,
     diamonds,
     mineLevel,
     mineUnlocked,
@@ -224,12 +225,12 @@ export function ClickerGame() {
 
   const clickPower = 2 ** level;
   const upgradeCost = BASE_COST * 2 ** level;
-  const canBuy = pendingClicks >= upgradeCost;
+  const canBuy = score >= upgradeCost;
   const mineIncome = 2 ** mineLevel;
   const mineCost = 2 ** mineLevel;
   const canBuyMine = mineUnlocked && diamonds >= mineCost;
   const canUnlockMine = !mineUnlocked && diamonds >= MINE_UNLOCK_COST;
-  const canExchange = pendingClicks >= EXCHANGE_COST;
+  const canExchange = score >= EXCHANGE_COST;
   const autoSpeed = autoLevel > 0 ? 2 ** (autoLevel - 1) : 0;
   const autoCost = 2 ** autoLevel;
   const canBuyAuto = autoLevel < MAX_LEVEL && emeralds >= autoCost;
@@ -240,7 +241,7 @@ export function ClickerGame() {
 
   useEffect(() => {
     const timers = floatTimers.current;
-    // Читаем свежий снимок на каждом тике: шахта должна начислять монеты
+    // Читаем свежий снимок на каждом тике: шахта должна начислять очки
     // по текущему уровню, а не по состоянию на момент монтирования.
     const interval = window.setInterval(() => {
       const current = getSaveSnapshot();
@@ -272,7 +273,6 @@ export function ClickerGame() {
         ...current,
         score: current.score + power,
         clicks: current.clicks + 1,
-        pendingClicks: current.pendingClicks + 1,
       });
     }, autoIntervalMs);
     return () => window.clearInterval(interval);
@@ -283,7 +283,6 @@ export function ClickerGame() {
       ...save,
       score: score + clickPower,
       clicks: clicks + 1,
-      pendingClicks: pendingClicks + 1,
     });
 
     const rect = event.currentTarget.getBoundingClientRect();
@@ -310,7 +309,7 @@ export function ClickerGame() {
     writeSave({
       ...save,
       level: Math.min(level + 1, MAX_LEVEL),
-      pendingClicks: pendingClicks - upgradeCost,
+      score: score - upgradeCost,
       diamonds: diamonds + 1,
     });
   };
@@ -337,13 +336,13 @@ export function ClickerGame() {
     });
   };
 
-  const exchangeClicks = () => {
-    if (pendingClicks < EXCHANGE_COST) {
+  const exchangeScoreForDiamond = () => {
+    if (score < EXCHANGE_COST) {
       return;
     }
     writeSave({
       ...save,
-      pendingClicks: pendingClicks - EXCHANGE_COST,
+      score: score - EXCHANGE_COST,
       diamonds: diamonds + 1,
     });
   };
@@ -388,9 +387,9 @@ export function ClickerGame() {
       <header className="space-y-2 text-center">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Кликер</h1>
         <p className="text-muted-foreground">
-          Кликай по монете и копи очки. Улучшения клика покупаются кликами,
-          лишние клики меняются на алмазы в обменнике, шахта приносит монеты
-          каждые 3 секунды, а автокликер за изумруды кликает вместо тебя.
+          Кликай по монете и копи очки. Улучшения клика и алмазы в обменнике
+          покупаются за очки, шахта приносит очки каждые 3 секунды, а
+          автокликер за изумруды кликает вместо тебя.
         </p>
         <p
           className="animate-shimmer bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-500 bg-[length:200%_auto] bg-clip-text text-sm font-semibold tracking-wide text-transparent motion-reduce:animate-none"
@@ -460,8 +459,8 @@ export function ClickerGame() {
               Улучшение клика
             </CardTitle>
             <CardDescription>
-              Каждый уровень: кликов нужно ×2, очки за клик ×2. За покупку
-              дают +1 алмаз.
+              Каждый уровень: цена ×2, очки за клик ×2. За покупку дают
+              +1 алмаз.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-4">
@@ -472,9 +471,9 @@ export function ClickerGame() {
 
             <div className="space-y-1 text-sm">
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Кликов скоплено</span>
+                <span className="text-muted-foreground">Очков накоплено</span>
                 <span className="font-semibold tabular-nums">
-                  {formatNumber(pendingClicks)} / {formatNumber(upgradeCost)}
+                  {formatNumber(score)} / {formatNumber(upgradeCost)}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -504,21 +503,21 @@ export function ClickerGame() {
                 <MousePointerClick className="h-4 w-4" />
                 {canBuy
                   ? "Улучшить клик!"
-                  : `Купить за ${formatNumber(upgradeCost)} ${pluralizeRu(upgradeCost, "клик", "клика", "кликов")}`}
+                  : `Купить за ${formatNumber(upgradeCost)} ${pluralizeRu(upgradeCost, "очко", "очка", "очков")}`}
               </Button>
               <div className="space-y-1">
                 <div className="h-2 overflow-hidden rounded-full bg-muted">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-[width] duration-200"
                     style={{
-                      width: `${Math.min(100, (pendingClicks / upgradeCost) * 100)}%`,
+                      width: `${Math.min(100, (score / upgradeCost) * 100)}%`,
                     }}
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {canBuy
-                    ? "Кликов хватает — улучшай!"
-                    : `Ещё ${formatNumber(upgradeCost - pendingClicks)} ${pluralizeRu(upgradeCost - pendingClicks, "клик", "клика", "кликов")} до улучшения`}
+                    ? "Очков хватает — улучшай!"
+                    : `Ещё ${formatNumber(upgradeCost - score)} ${pluralizeRu(upgradeCost - score, "очко", "очка", "очков")} до улучшения`}
                 </p>
               </div>
               <Button
@@ -542,8 +541,8 @@ export function ClickerGame() {
             </CardTitle>
             <CardDescription>
               {mineUnlocked
-                ? "Приносит монеты каждые 3 секунды. Улучшения — только за алмазы, каждый уровень дороже вдвое."
-                : "Закрыта. Открой за 3 алмаза — и она начнёт приносить монеты каждые 3 секунды."}
+                ? "Приносит очки каждые 3 секунды. Улучшения — только за алмазы, каждый уровень дороже вдвое."
+                : "Закрыта. Открой за 3 алмаза — и она начнёт приносить очки каждые 3 секунды."}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-4">
@@ -639,8 +638,8 @@ export function ClickerGame() {
               Обменник
             </CardTitle>
             <CardDescription>
-              Меняй накопленные клики на алмазы, а алмазы — на изумруды для
-              автокликера. Курс фиксированный: {EXCHANGE_LABEL} кликов за 1
+              Меняй накопленные очки на алмазы, а алмазы — на изумруды для
+              автокликера. Курс фиксированный: {EXCHANGE_LABEL} очков за 1
               алмаз и {EMERALD_COST} алмаза за 1 изумруд.
             </CardDescription>
           </CardHeader>
@@ -652,7 +651,7 @@ export function ClickerGame() {
                   {EXCHANGE_LABEL}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {pluralizeRu(EXCHANGE_COST, "клик", "клика", "кликов")}
+                  {pluralizeRu(EXCHANGE_COST, "очко", "очка", "очков")}
                 </span>
               </div>
               <ArrowLeftRight className="h-4 w-4 text-muted-foreground" />
@@ -665,17 +664,17 @@ export function ClickerGame() {
 
             <div className="space-y-1 text-sm">
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Кликов скоплено</span>
+                <span className="text-muted-foreground">Очков накоплено</span>
                 <span className="font-semibold tabular-nums">
-                  {formatNumber(pendingClicks)} / {EXCHANGE_LABEL}
+                  {formatNumber(score)} / {EXCHANGE_LABEL}
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Можно обменять</span>
                 <span className="font-semibold tabular-nums">
-                  {formatNumber(Math.floor(pendingClicks / EXCHANGE_COST))}{" "}
+                  {formatNumber(Math.floor(score / EXCHANGE_COST))}{" "}
                   {pluralizeRu(
-                    Math.floor(pendingClicks / EXCHANGE_COST),
+                    Math.floor(score / EXCHANGE_COST),
                     "алмаз",
                     "алмаза",
                     "алмазов"
@@ -688,16 +687,16 @@ export function ClickerGame() {
               <Button
                 size="lg"
                 className="w-full"
-                onClick={exchangeClicks}
+                onClick={exchangeScoreForDiamond}
                 disabled={!canExchange}
               >
                 <ArrowLeftRight className="h-4 w-4" />
                 {canExchange
                   ? "Обменять на алмаз!"
-                  : `Накопи ещё ${formatNumber(EXCHANGE_COST - pendingClicks)} ${pluralizeRu(EXCHANGE_COST - pendingClicks, "клик", "клика", "кликов")}`}
+                  : `Накопи ещё ${formatNumber(EXCHANGE_COST - score)} ${pluralizeRu(EXCHANGE_COST - score, "очко", "очка", "очков")}`}
               </Button>
               <p className="text-xs text-muted-foreground">
-                Обмен тратит только клики — очки остаются на месте.
+                Обмен тратит очки — они же нужны для улучшений клика.
               </p>
             </div>
 
