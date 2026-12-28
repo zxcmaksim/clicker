@@ -241,7 +241,7 @@ export function ClickerGame() {
 
   useEffect(() => {
     const timers = floatTimers.current;
-    // Читаем свежий снимок на каждом тике: шахта должна начислять монеты
+    // Читаем свежий снимок на каждом тике: шахта должна начислять очки
     // по текущему уровню, а не по состоянию на момент монтирования.
     const interval = window.setInterval(() => {
       const current = getSaveSnapshot();
