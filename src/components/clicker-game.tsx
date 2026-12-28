@@ -1,17 +1,21 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";import {
+import { Button } from "@/components/ui/button";
+import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
 import {
   ArrowLeftRight,
+  Bot,
   Coins,
   Gem,
+  Hexagon,
   Lock,
   MousePointerClick,
   Pickaxe,
@@ -35,6 +39,8 @@ const MINE_TICK_MS = 3000;
 const MINE_UNLOCK_COST = 3;
 const EXCHANGE_COST = 10000;
 const EXCHANGE_LABEL = "10 000";
+const EMERALD_COST = 3;
+const AUTO_TICK_FLOOR_MS = 4;
 
 type SaveData = {
   score: number;
@@ -44,6 +50,9 @@ type SaveData = {
   diamonds: number;
   mineLevel: number;
   mineUnlocked: boolean;
+  emeralds: number;
+  autoLevel: number;
+  autoEnabled: boolean;
 };
 
 type FloatingPoint = {
@@ -61,6 +70,9 @@ const EMPTY_SAVE: SaveData = {
   diamonds: 0,
   mineLevel: 0,
   mineUnlocked: false,
+  emeralds: 0,
+  autoLevel: 0,
+  autoEnabled: false,
 };
 
 function sanitizeSave(raw: unknown): SaveData | null {
@@ -75,6 +87,9 @@ function sanitizeSave(raw: unknown): SaveData | null {
     diamonds,
     mineLevel,
     mineUnlocked,
+    emeralds,
+    autoLevel,
+    autoEnabled,
   } = raw as Record<string, unknown>;
   const toInt = (value: unknown) =>
     typeof value === "number" && Number.isFinite(value)
@@ -89,6 +104,9 @@ function sanitizeSave(raw: unknown): SaveData | null {
     diamonds: Math.min(toInt(diamonds), Number.MAX_SAFE_INTEGER),
     mineLevel: safeMineLevel,
     mineUnlocked: mineUnlocked === true,
+    emeralds: Math.min(toInt(emeralds), Number.MAX_SAFE_INTEGER),
+    autoLevel: Math.min(toInt(autoLevel), MAX_LEVEL),
+    autoEnabled: autoEnabled === true && toInt(autoLevel) > 0,
   };
 }
 
@@ -187,8 +205,18 @@ export function ClickerGame() {
     getSaveSnapshot,
     getServerSaveSnapshot
   );
-  const { score, level, clicks, pendingClicks, diamonds, mineLevel, mineUnlocked } =
-    save;
+  const {
+    score,
+    level,
+    clicks,
+    pendingClicks,
+    diamonds,
+    mineLevel,
+    mineUnlocked,
+    emeralds,
+    autoLevel,
+    autoEnabled,
+  } = save;
   const [floats, setFloats] = useState<FloatingPoint[]>([]);
 
   const nextFloatId = useRef(0);
@@ -202,6 +230,13 @@ export function ClickerGame() {
   const canBuyMine = mineUnlocked && diamonds >= mineCost;
   const canUnlockMine = !mineUnlocked && diamonds >= MINE_UNLOCK_COST;
   const canExchange = pendingClicks >= EXCHANGE_COST;
+  const autoSpeed = autoLevel > 0 ? 2 ** (autoLevel - 1) : 0;
+  const autoCost = 2 ** autoLevel;
+  const canBuyAuto = autoLevel < MAX_LEVEL && emeralds >= autoCost;
+  const autoIntervalMs =
+    autoEnabled && autoLevel > 0
+      ? Math.max(AUTO_TICK_FLOOR_MS, Math.round(1000 / autoSpeed))
+      : 0;
 
   useEffect(() => {
     const timers = floatTimers.current;
@@ -221,15 +256,34 @@ export function ClickerGame() {
     };
   }, []);
 
+  // Автокликер тоже читает свежий снимок: сила клика берётся текущая,
+  // а интервал пересоздаётся при улучшении или переключении тумблера.
+  useEffect(() => {
+    if (autoIntervalMs === 0) {
+      return;
+    }
+    const interval = window.setInterval(() => {
+      const current = getSaveSnapshot();
+      if (!current.autoEnabled || current.autoLevel === 0) {
+        return;
+      }
+      const power = 2 ** current.level;
+      writeSave({
+        ...current,
+        score: current.score + power,
+        clicks: current.clicks + 1,
+        pendingClicks: current.pendingClicks + 1,
+      });
+    }, autoIntervalMs);
+    return () => window.clearInterval(interval);
+  }, [autoIntervalMs]);
+
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     writeSave({
+      ...save,
       score: score + clickPower,
-      level,
       clicks: clicks + 1,
       pendingClicks: pendingClicks + 1,
-      diamonds,
-      mineLevel,
-      mineUnlocked,
     });
 
     const rect = event.currentTarget.getBoundingClientRect();
@@ -254,13 +308,10 @@ export function ClickerGame() {
       return;
     }
     writeSave({
-      score,
+      ...save,
       level: Math.min(level + 1, MAX_LEVEL),
-      clicks,
       pendingClicks: pendingClicks - upgradeCost,
       diamonds: diamonds + 1,
-      mineLevel,
-      mineUnlocked,
     });
   };
 
@@ -269,13 +320,9 @@ export function ClickerGame() {
       return;
     }
     writeSave({
-      score,
-      level,
-      clicks,
-      pendingClicks,
+      ...save,
       diamonds: diamonds - mineCost,
       mineLevel: Math.min(mineLevel + 1, MAX_LEVEL),
-      mineUnlocked,
     });
   };
 
@@ -284,12 +331,8 @@ export function ClickerGame() {
       return;
     }
     writeSave({
-      score,
-      level,
-      clicks,
-      pendingClicks,
+      ...save,
       diamonds: diamonds - MINE_UNLOCK_COST,
-      mineLevel,
       mineUnlocked: true,
     });
   };
@@ -299,14 +342,40 @@ export function ClickerGame() {
       return;
     }
     writeSave({
-      score,
-      level,
-      clicks,
+      ...save,
       pendingClicks: pendingClicks - EXCHANGE_COST,
       diamonds: diamonds + 1,
-      mineLevel,
-      mineUnlocked,
     });
+  };
+
+  const exchangeDiamondsForEmerald = () => {
+    if (diamonds < EMERALD_COST) {
+      return;
+    }
+    writeSave({
+      ...save,
+      diamonds: diamonds - EMERALD_COST,
+      emeralds: emeralds + 1,
+    });
+  };
+
+  const buyAutoUpgrade = () => {
+    if (!canBuyAuto) {
+      return;
+    }
+    writeSave({
+      ...save,
+      emeralds: emeralds - autoCost,
+      autoLevel: Math.min(autoLevel + 1, MAX_LEVEL),
+      autoEnabled: autoEnabled || autoLevel === 0,
+    });
+  };
+
+  const toggleAuto = (enabled: boolean) => {
+    if (autoLevel === 0) {
+      return;
+    }
+    writeSave({ ...save, autoEnabled: enabled });
   };
 
   const resetProgress = () => {
@@ -320,8 +389,8 @@ export function ClickerGame() {
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Кликер</h1>
         <p className="text-muted-foreground">
           Кликай по монете и копи очки. Улучшения клика покупаются кликами,
-          лишние клики меняются на алмазы в обменнике, а шахта приносит монеты
-          каждые 3 секунды — открой её за 3 алмаза и улучшай за алмазы.
+          лишние клики меняются на алмазы в обменнике, шахта приносит монеты
+          каждые 3 секунды, а автокликер за изумруды кликает вместо тебя.
         </p>
       </header>
 
@@ -342,6 +411,10 @@ export function ClickerGame() {
               <Badge variant="secondary" className="gap-1">
                 <Gem className="h-3.5 w-3.5" />
                 {formatNumber(diamonds)}
+              </Badge>
+              <Badge variant="secondary" className="gap-1">
+                <Hexagon className="h-3.5 w-3.5 text-emerald-500" />
+                {formatNumber(emeralds)}
               </Badge>
             </div>
           </CardHeader>
@@ -605,7 +678,7 @@ export function ClickerGame() {
               </div>
             </div>
 
-            <div className="mt-auto space-y-2">
+            <div className="space-y-2">
               <Button
                 size="lg"
                 className="w-full"
@@ -621,6 +694,156 @@ export function ClickerGame() {
                 Обмен тратит только клики — очки остаются на месте.
               </p>
             </div>
+
+            <div className="h-px bg-border" aria-hidden="true" />
+
+            <div className="flex items-center justify-center gap-3 rounded-lg border bg-muted/40 px-3 py-4">
+              <div className="flex flex-col items-center gap-1">
+                <Gem className="h-5 w-5 text-sky-500" />
+                <span className="text-sm font-semibold tabular-nums">
+                  {EMERALD_COST}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {pluralizeRu(EMERALD_COST, "алмаз", "алмаза", "алмазов")}
+                </span>
+              </div>
+              <ArrowLeftRight className="h-4 w-4 text-muted-foreground" />
+              <div className="flex flex-col items-center gap-1">
+                <Hexagon className="h-5 w-5 text-emerald-500" />
+                <span className="text-sm font-semibold tabular-nums">1</span>
+                <span className="text-xs text-muted-foreground">изумруд</span>
+              </div>
+            </div>
+
+            <div className="mt-auto space-y-2">
+              <Button
+                size="lg"
+                className="w-full"
+                onClick={exchangeDiamondsForEmerald}
+                disabled={diamonds < EMERALD_COST}
+              >
+                <Hexagon className="h-4 w-4" />
+                {diamonds >= EMERALD_COST
+                  ? "Обменять на изумруд!"
+                  : `Накопи ещё ${formatNumber(EMERALD_COST - diamonds)} ${pluralizeRu(EMERALD_COST - diamonds, "алмаз", "алмаза", "алмазов")}`}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Изумруды тратятся только на автокликер.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="flex flex-col lg:col-span-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Bot className="h-5 w-5 text-emerald-500" />
+              Автокликер
+            </CardTitle>
+            <CardDescription>
+              {autoLevel > 0
+                ? `Кликает за тебя и приносит столько же очков, сколько твой клик сейчас. Каждое улучшение удваивает скорость — сейчас ${formatNumber(autoSpeed)} ${pluralizeRu(autoSpeed, "клик", "клика", "кликов")} в секунду.`
+                : "Ещё не куплен. Первый изумруд из обменника включит его, и он станет кликать за тебя."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-1 flex-col gap-4">
+            {autoLevel > 0 ? (
+              <>
+                <div className="flex items-center justify-between rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+                  <span className={autoEnabled ? "" : "text-muted-foreground"}>
+                    {autoEnabled ? "Автокликер работает" : "Автокликер выключен"}
+                  </span>
+                  <Switch
+                    checked={autoEnabled}
+                    onCheckedChange={toggleAuto}
+                    aria-label="Включить или выключить автокликер"
+                  />
+                </div>
+
+                <div className="space-y-1 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Скорость</span>
+                    <span className="font-semibold tabular-nums">
+                      {formatNumber(autoSpeed)}{" "}
+                      {pluralizeRu(autoSpeed, "клик", "клика", "кликов")}/сек
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Уровень</span>
+                    <Badge variant="outline">{autoLevel}</Badge>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1 text-muted-foreground">
+                      <TrendingUp className="h-4 w-4 text-emerald-500" />
+                      После покупки
+                    </span>
+                    <span className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      {formatNumber(autoSpeed * 2)}{" "}
+                      {pluralizeRu(autoSpeed * 2, "клик", "клика", "кликов")}
+                      /сек
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">
+                      Изумрудов в запасе
+                    </span>
+                    <span className="font-semibold tabular-nums">
+                      {formatNumber(emeralds)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-auto space-y-2">
+                  <Button
+                    size="lg"
+                    className="w-full"
+                    onClick={buyAutoUpgrade}
+                    disabled={!canBuyAuto}
+                  >
+                    <Hexagon className="h-4 w-4" />
+                    {canBuyAuto
+                      ? "Улучшить автокликер!"
+                      : `Купить за ${formatNumber(autoCost)} ${pluralizeRu(autoCost, "изумруд", "изумруда", "изумрудов")}`}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    {canBuyAuto
+                      ? "Изумрудов хватает — улучшай!"
+                      : `Ещё ${formatNumber(autoCost - emeralds)} ${pluralizeRu(autoCost - emeralds, "изумруд", "изумруда", "изумрудов')} до улучшения`}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <div className="mt-auto flex flex-col items-center gap-4 py-6 text-center">
+                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted">
+                  <Bot className="h-6 w-6 text-muted-foreground" />
+                </div>
+                <div className="space-y-1 text-sm">
+                  <p className="font-medium">Автокликер не куплен</p>
+                  <p className="text-muted-foreground">
+                    Обменяй алмазы на изумруд в обменнике — первый изумруд
+                    включит автокликер.
+                  </p>
+                </div>
+                <div className="w-full space-y-2">
+                  <Button
+                    size="lg"
+                    className="w-full"
+                    onClick={buyAutoUpgrade}
+                    disabled={!canBuyAuto}
+                  >
+                    <Hexagon className="h-4 w-4" />
+                    {canBuyAuto
+                      ? "Купить автокликер!"
+                      : `Купить за ${formatNumber(autoCost)} ${pluralizeRu(autoCost, "изумруд", "изумруда", "изумрудов")}`}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    {canBuyAuto
+                      ? "Изумруд есть — покупай!"
+                      : `Ещё ${formatNumber(autoCost - emeralds)} ${pluralizeRu(autoCost - emeralds, "изумруд", "изумруда", "изумрудов")} до покупки`}
+                  </p>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
