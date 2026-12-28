@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { CloudOff, CloudRain, Settings, Snowflake } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 type WeatherMode = "none" | "snow" | "rain";
 
@@ -79,14 +79,53 @@ function readStoredMode(): WeatherMode {
   }
 }
 
-export function Weather() {
-  const [mode, setMode] = useState<WeatherMode>("none");
+// Тот же приём, что у сейва игры: снимок кэшируется, чтобы React не зациклился
+// на перерисовках, а серверный снимок всегда «без погоды» — гидратация сходится.
+let cachedMode: WeatherMode | null = null;
+const weatherListeners = new Set<() => void>();
 
-  // Погоду читаем после монтирования: в первой разметке её нет,
-  // поэтому серверный и клиентский рендер совпадают.
-  useEffect(() => {
-    setMode(readStoredMode());
-  }, []);
+function getModeSnapshot(): WeatherMode {
+  if (cachedMode === null) {
+    cachedMode = readStoredMode();
+  }
+  return cachedMode;
+}
+
+function getServerModeSnapshot(): WeatherMode {
+  return "none";
+}
+
+function writeMode(next: WeatherMode) {
+  cachedMode = next;
+  try {
+    window.localStorage.setItem(WEATHER_STORAGE_KEY, next);
+  } catch {
+    // Приватный режим браузера — погода просто не сохранится между визитами.
+  }
+  weatherListeners.forEach((listener) => listener());
+}
+
+function subscribeToMode(callback: () => void): () => void {
+  weatherListeners.add(callback);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === WEATHER_STORAGE_KEY || event.key === null) {
+      cachedMode = readStoredMode();
+      weatherListeners.forEach((listener) => listener());
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    weatherListeners.delete(callback);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+export function Weather() {
+  const mode = useSyncExternalStore(
+    subscribeToMode,
+    getModeSnapshot,
+    getServerModeSnapshot
+  );
 
   const snowflakes = useMemo(
     () => (mode === "snow" ? buildSnowflakes() : []),
@@ -98,13 +137,7 @@ export function Weather() {
   );
 
   const changeMode = (next: string) => {
-    const value: WeatherMode = next === "snow" || next === "rain" ? next : "none";
-    setMode(value);
-    try {
-      window.localStorage.setItem(WEATHER_STORAGE_KEY, value);
-    } catch {
-      // Приватный режим браузера — погода просто не сохранится между визитами.
-    }
+    writeMode(next === "snow" || next === "rain" ? next : "none");
   };
 
   return (
