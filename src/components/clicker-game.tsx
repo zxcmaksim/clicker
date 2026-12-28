@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   ArrowLeftRight,
   Bot,
+  CircleAlert,
   Coins,
   Gem,
   Hexagon,
@@ -452,11 +453,21 @@ export function ClickerGame() {
           </CardContent>
         </Card>
 
-        <Card className="flex flex-col">
+        <Card
+          className={`flex flex-col transition-colors ${
+            canBuy ? "" : "border-destructive/60"
+          }`}
+        >
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Zap className="h-5 w-5 text-amber-500" />
               Улучшение клика
+              {!canBuy && (
+                <Badge variant="destructive" className="ml-auto gap-1">
+                  <CircleAlert className="h-3 w-3" />
+                  Не хватает очков
+                </Badge>
+              )}
             </CardTitle>
             <CardDescription>
               Каждый уровень: цена ×2, очки за клик ×2. За покупку дают
@@ -631,11 +642,21 @@ export function ClickerGame() {
           </CardContent>
         </Card>
 
-        <Card className="flex flex-col">
+        <Card
+          className={`flex flex-col transition-colors ${
+            canExchange ? "" : "border-destructive/60"
+          }`}
+        >
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <ArrowLeftRight className="h-5 w-5 text-violet-500" />
               Обменник
+              {!canExchange && (
+                <Badge variant="destructive" className="ml-auto gap-1">
+                  <CircleAlert className="h-3 w-3" />
+                  Не хватает очков
+                </Badge>
+              )}
             </CardTitle>
             <CardDescription>
               Меняй накопленные очки на алмазы, а алмазы — на изумруды для
