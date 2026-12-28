@@ -112,6 +112,10 @@ export default {
           from: { transform: "translateY(-15vh)" },
           to: { transform: "translateY(112vh)" },
         },
+        shimmer: {
+          from: { backgroundPosition: "200% center" },
+          to: { backgroundPosition: "-200% center" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
@@ -121,6 +125,7 @@ export default {
         "snow-fall": "snow-fall 12s linear infinite",
         "snow-sway": "snow-sway 3s ease-in-out infinite alternate",
         "rain-fall": "rain-fall 1.1s linear infinite",
+        shimmer: "shimmer 3.5s linear infinite",
       },
     },
   },

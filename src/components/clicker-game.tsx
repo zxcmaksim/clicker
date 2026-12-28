@@ -392,6 +392,11 @@ export function ClickerGame() {
           лишние клики меняются на алмазы в обменнике, шахта приносит монеты
           каждые 3 секунды, а автокликер за изумруды кликает вместо тебя.
         </p>
+        <p
+          className="animate-shimmer bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-500 bg-[length:200%_auto] bg-clip-text text-sm font-semibold tracking-wide text-transparent motion-reduce:animate-none"
+        >
+          by zxcmaksim
+        </p>
       </header>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 lg:items-stretch">
