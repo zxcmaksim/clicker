@@ -88,7 +88,8 @@ function sanitizeSave(raw: unknown): SaveData | null {
     emeralds,
     autoLevel,
     autoEnabled,
-  } = raw as Record<string, unknown>;  const toInt = (value: unknown) =>
+  } = raw as Record<string, unknown>;
+  const toInt = (value: unknown) =>
     typeof value === "number" && Number.isFinite(value)
       ? Math.max(0, Math.floor(value))
       : 0;
