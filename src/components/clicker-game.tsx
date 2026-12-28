@@ -206,6 +206,8 @@ export function ClickerGame() {
       level,
       clicks: clicks + 1,
       pendingClicks: pendingClicks + 1,
+      diamonds,
+      mineLevel,
     });
 
     const rect = event.currentTarget.getBoundingClientRect();
