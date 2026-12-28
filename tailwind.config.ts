@@ -100,12 +100,27 @@ export default {
             transform: "translate(-50%, -72px) scale(1.15)",
           },
         },
+        "snow-fall": {
+          from: { transform: "translateY(-8vh)" },
+          to: { transform: "translateY(108vh)" },
+        },
+        "snow-sway": {
+          from: { transform: "translateX(-14px)" },
+          to: { transform: "translateX(14px)" },
+        },
+        "rain-fall": {
+          from: { transform: "translateY(-15vh)" },
+          to: { transform: "translateY(112vh)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "score-bump": "score-bump 0.25s ease-out",
         "float-up": "float-up 0.9s ease-out forwards",
+        "snow-fall": "snow-fall 12s linear infinite",
+        "snow-sway": "snow-sway 3s ease-in-out infinite alternate",
+        "rain-fall": "rain-fall 1.1s linear infinite",
       },
     },
   },
