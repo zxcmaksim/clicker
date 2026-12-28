@@ -10,8 +10,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  ArrowLeftRight,
   Coins,
   Gem,
+  Lock,
   MousePointerClick,
   Pickaxe,
   RotateCcw,
@@ -31,6 +33,9 @@ const MAX_LEVEL = 50;
 const STORAGE_KEY = "clicker-game-save-v1";
 const FLOAT_LIFETIME_MS = 900;
 const MINE_TICK_MS = 3000;
+const MINE_UNLOCK_COST = 3;
+const EXCHANGE_COST = 10000;
+const EXCHANGE_LABEL = "10 000";
 
 type SaveData = {
   score: number;
@@ -39,6 +44,7 @@ type SaveData = {
   pendingClicks: number;
   diamonds: number;
   mineLevel: number;
+  mineUnlocked: boolean;
 };
 
 type FloatingPoint = {
@@ -55,25 +61,37 @@ const EMPTY_SAVE: SaveData = {
   pendingClicks: 0,
   diamonds: 0,
   mineLevel: 0,
+  mineUnlocked: false,
 };
 
 function sanitizeSave(raw: unknown): SaveData | null {
   if (typeof raw !== "object" || raw === null) {
     return null;
   }
-  const { score, level, clicks, pendingClicks, diamonds, mineLevel } =
-    raw as Record<string, unknown>;
+  const {
+    score,
+    level,
+    clicks,
+    pendingClicks,
+    diamonds,
+    mineLevel,
+    mineUnlocked,
+  } = raw as Record<string, unknown>;
   const toInt = (value: unknown) =>
     typeof value === "number" && Number.isFinite(value)
       ? Math.max(0, Math.floor(value))
       : 0;
+  const safeMineLevel = Math.min(toInt(mineLevel), MAX_LEVEL);
   return {
     score: Math.min(toInt(score), Number.MAX_SAFE_INTEGER),
     level: Math.min(toInt(level), MAX_LEVEL),
     clicks: Math.min(toInt(clicks), Number.MAX_SAFE_INTEGER),
     pendingClicks: Math.min(toInt(pendingClicks), Number.MAX_SAFE_INTEGER),
     diamonds: Math.min(toInt(diamonds), Number.MAX_SAFE_INTEGER),
-    mineLevel: Math.min(toInt(mineLevel), MAX_LEVEL),
+    mineLevel: safeMineLevel,
+    // В старых сохранениях нет пометки об открытии: считаем шахту открытой,
+    // если её уровень уже покупали.
+    mineUnlocked: mineUnlocked === true || safeMineLevel > 0,
   };
 }
 
@@ -172,7 +190,8 @@ export function ClickerGame() {
     getSaveSnapshot,
     getServerSaveSnapshot
   );
-  const { score, level, clicks, pendingClicks, diamonds, mineLevel } = save;
+  const { score, level, clicks, pendingClicks, diamonds, mineLevel, mineUnlocked } =
+    save;
   const [floats, setFloats] = useState<FloatingPoint[]>([]);
 
   const nextFloatId = useRef(0);
@@ -183,7 +202,9 @@ export function ClickerGame() {
   const canBuy = pendingClicks >= upgradeCost;
   const mineIncome = 2 ** mineLevel;
   const mineCost = 2 ** mineLevel;
-  const canBuyMine = diamonds >= mineCost;
+  const canBuyMine = mineUnlocked && diamonds >= mineCost;
+  const canUnlockMine = !mineUnlocked && diamonds >= MINE_UNLOCK_COST;
+  const canExchange = pendingClicks >= EXCHANGE_COST;
 
   useEffect(() => {
     const timers = floatTimers.current;
@@ -191,6 +212,9 @@ export function ClickerGame() {
     // по текущему уровню, а не по состоянию на момент монтирования.
     const interval = window.setInterval(() => {
       const current = getSaveSnapshot();
+      if (!current.mineUnlocked) {
+        return;
+      }
       writeSave({ ...current, score: current.score + 2 ** current.mineLevel });
     }, MINE_TICK_MS);
     return () => {
@@ -208,6 +232,7 @@ export function ClickerGame() {
       pendingClicks: pendingClicks + 1,
       diamonds,
       mineLevel,
+      mineUnlocked,
     });
 
     const rect = event.currentTarget.getBoundingClientRect();
@@ -238,6 +263,7 @@ export function ClickerGame() {
       pendingClicks: pendingClicks - upgradeCost,
       diamonds: diamonds + 1,
       mineLevel,
+      mineUnlocked,
     });
   };
 
@@ -252,6 +278,37 @@ export function ClickerGame() {
       pendingClicks,
       diamonds: diamonds - mineCost,
       mineLevel: Math.min(mineLevel + 1, MAX_LEVEL),
+      mineUnlocked,
+    });
+  };
+
+  const unlockMine = () => {
+    if (mineUnlocked || diamonds < MINE_UNLOCK_COST) {
+      return;
+    }
+    writeSave({
+      score,
+      level,
+      clicks,
+      pendingClicks,
+      diamonds: diamonds - MINE_UNLOCK_COST,
+      mineLevel,
+      mineUnlocked: true,
+    });
+  };
+
+  const exchangeClicks = () => {
+    if (pendingClicks < EXCHANGE_COST) {
+      return;
+    }
+    writeSave({
+      score,
+      level,
+      clicks,
+      pendingClicks: pendingClicks - EXCHANGE_COST,
+      diamonds: diamonds + 1,
+      mineLevel,
+      mineUnlocked,
     });
   };
 
@@ -265,9 +322,9 @@ export function ClickerGame() {
       <header className="space-y-2 text-center">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Кликер</h1>
         <p className="text-muted-foreground">
-          Кликай по монете и копи очки. Улучшения клика покупаются кликами, а
-          шахта приносит монеты каждые 3 секунды — её улучшения только за
-          алмазы.
+          Кликай по монете и копи очки. Улучшения клика покупаются кликами,
+          лишние клики меняются на алмазы в обменнике, а шахта приносит монеты
+          каждые 3 секунды — открой её за 3 алмаза и улучшай за алмазы.
         </p>
       </header>
 
@@ -409,8 +466,9 @@ export function ClickerGame() {
               Шахта
             </CardTitle>
             <CardDescription>
-              Приносит монеты каждые 3 секунды. Улучшения — только за алмазы,
-              каждый уровень дороже вдвое.
+              {mineUnlocked
+                ? "Приносит монеты каждые 3 секунды. Улучшения — только за алмазы, каждый уровень дороже вдвое."
+                : "Закрыта. Открой за 3 алмаза — и она начнёт приносить монеты каждые 3 секунды."}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-4">
