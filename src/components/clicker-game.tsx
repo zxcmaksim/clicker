@@ -33,6 +33,7 @@ type SaveData = {
   score: number;
   level: number;
   clicks: number;
+  pendingClicks: number;
 };
 
 type FloatingPoint = {
@@ -42,13 +43,13 @@ type FloatingPoint = {
   text: string;
 };
 
-const EMPTY_SAVE: SaveData = { score: 0, level: 0, clicks: 0 };
+const EMPTY_SAVE: SaveData = { score: 0, level: 0, clicks: 0, pendingClicks: 0 };
 
 function sanitizeSave(raw: unknown): SaveData | null {
   if (typeof raw !== "object" || raw === null) {
     return null;
   }
-  const { score, level, clicks } = raw as Record<string, unknown>;
+  const { score, level, clicks, pendingClicks } = raw as Record<string, unknown>;
   const toInt = (value: unknown) =>
     typeof value === "number" && Number.isFinite(value)
       ? Math.max(0, Math.floor(value))
@@ -63,6 +64,7 @@ function sanitizeSave(raw: unknown): SaveData | null {
     score: Math.min(safeScore, Number.MAX_SAFE_INTEGER),
     level: Math.min(safeLevel, MAX_LEVEL),
     clicks: Math.min(safeClicks, Number.MAX_SAFE_INTEGER),
+    pendingClicks: Math.min(toInt(pendingClicks) ?? 0, Number.MAX_SAFE_INTEGER),
   };
 }
 
@@ -141,7 +143,7 @@ export function ClickerGame() {
     getSaveSnapshot,
     getServerSaveSnapshot
   );
-  const { score, level, clicks } = save;
+  const { score, level, clicks, pendingClicks } = save;
   const [floats, setFloats] = useState<FloatingPoint[]>([]);
 
   const nextFloatId = useRef(0);
@@ -149,7 +151,7 @@ export function ClickerGame() {
 
   const clickPower = 2 ** level;
   const upgradeCost = BASE_COST * 2 ** level;
-  const canBuy = score >= upgradeCost;
+  const canBuy = pendingClicks >= upgradeCost;
 
   useEffect(() => {
     const timers = floatTimers.current;
@@ -164,6 +166,7 @@ export function ClickerGame() {
       score: score + clickPower,
       level,
       clicks: clicks + 1,
+      pendingClicks: pendingClicks + 1,
     });
 
     const rect = event.currentTarget.getBoundingClientRect();
@@ -188,9 +191,10 @@ export function ClickerGame() {
       return;
     }
     writeSave({
-      score: score - upgradeCost,
+      score,
       level: Math.min(level + 1, MAX_LEVEL),
       clicks,
+      pendingClicks: pendingClicks - upgradeCost,
     });
   };
 
@@ -204,8 +208,9 @@ export function ClickerGame() {
       <header className="space-y-2 text-center">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Кликер</h1>
         <p className="text-muted-foreground">
-          Кликай по монете и копи очки. Каждое улучшение удваивает очки за клик,
-          но и стоит вдвое дороже предыдущего.
+          Кликай по монете и копи очки. Улучшения покупаются кликами: каждый
+          следующий уровень требует вдвое больше кликов и удваивает очки за
+          клик.
         </p>
       </header>
 
@@ -260,7 +265,7 @@ export function ClickerGame() {
               Улучшение клика
             </CardTitle>
             <CardDescription>
-              Каждый уровень: очки за клик ×2, цена следующего ×2.
+              Каждый уровень: кликов нужно ×2, очки за клик ×2.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-4">
@@ -270,6 +275,12 @@ export function ClickerGame() {
             </div>
 
             <div className="space-y-1 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Кликов скоплено</span>
+                <span className="font-semibold tabular-nums">
+                  {formatNumber(pendingClicks)} / {formatNumber(upgradeCost)}
+                </span>
+              </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Сейчас за клик</span>
                 <span className="font-semibold tabular-nums">
@@ -294,22 +305,24 @@ export function ClickerGame() {
                 onClick={buyUpgrade}
                 disabled={!canBuy}
               >
-                <Coins className="h-4 w-4" />
-                Купить за {formatNumber(upgradeCost)}
+                <MousePointerClick className="h-4 w-4" />
+                {canBuy
+                  ? "Улучшить клик!"
+                  : `Купить за ${formatNumber(upgradeCost)} кликов`}
               </Button>
               <div className="space-y-1">
                 <div className="h-2 overflow-hidden rounded-full bg-muted">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-[width] duration-200"
                     style={{
-                      width: `${Math.min(100, (score / upgradeCost) * 100)}%`,
+                      width: `${Math.min(100, (pendingClicks / upgradeCost) * 100)}%`,
                     }}
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {canBuy
-                    ? "Хватает на улучшение!"
-                    : `Ещё ${formatNumber(upgradeCost - score)} очков до улучшения`}
+                    ? "Кликов хватает — улучшай!"
+                    : `Ещё ${formatNumber(upgradeCost - pendingClicks)} кликов до улучшения`}
                 </p>
               </div>
               <Button
