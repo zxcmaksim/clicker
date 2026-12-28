@@ -89,9 +89,7 @@ function sanitizeSave(raw: unknown): SaveData | null {
     pendingClicks: Math.min(toInt(pendingClicks), Number.MAX_SAFE_INTEGER),
     diamonds: Math.min(toInt(diamonds), Number.MAX_SAFE_INTEGER),
     mineLevel: safeMineLevel,
-    // В старых сохранениях нет пометки об открытии: считаем шахту открытой,
-    // если её уровень уже покупали.
-    mineUnlocked: mineUnlocked === true || safeMineLevel > 0,
+    mineUnlocked: mineUnlocked === true,
   };
 }
 
