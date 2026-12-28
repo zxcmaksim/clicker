@@ -472,31 +472,138 @@ export function ClickerGame() {
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-4">
-            <div className="flex items-center justify-between rounded-lg border bg-muted/40 px-3 py-2 text-sm">
-              <span className="text-muted-foreground">Уровень шахты</span>
-              <Badge variant="outline">{mineLevel}</Badge>
+            {mineUnlocked ? (
+              <>
+                <div className="flex items-center justify-between rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+                  <span className="text-muted-foreground">Уровень шахты</span>
+                  <Badge variant="outline">{mineLevel}</Badge>
+                </div>
+
+                <div className="space-y-1 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Доход сейчас</span>
+                    <span className="font-semibold tabular-nums">
+                      +{formatNumber(mineIncome)} / 3 сек
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Алмазов в запасе</span>
+                    <span className="font-semibold tabular-nums">
+                      {formatNumber(diamonds)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1 text-muted-foreground">
+                      <TrendingUp className="h-4 w-4 text-emerald-500" />
+                      После покупки
+                    </span>
+                    <span className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      +{formatNumber(mineIncome * 2)} / 3 сек
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-auto space-y-2">
+                  <Button
+                    size="lg"
+                    className="w-full"
+                    onClick={buyMineUpgrade}
+                    disabled={!canBuyMine}
+                  >
+                    <Gem className="h-4 w-4" />
+                    {canBuyMine
+                      ? "Улучшить шахту!"
+                      : `Купить за ${formatNumber(mineCost)} ${pluralizeRu(mineCost, "алмаз", "алмаза", "алмазов")}`}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    {canBuyMine
+                      ? "Алмазов хватает — улучшай!"
+                      : `Ещё ${formatNumber(mineCost - diamonds)} ${pluralizeRu(mineCost - diamonds, "алмаз", "алмаза", "алмазов")} до улучшения`}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <div className="mt-auto flex flex-col items-center gap-4 py-6 text-center">
+                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted">
+                  <Lock className="h-6 w-6 text-muted-foreground" />
+                </div>
+                <div className="space-y-1 text-sm">
+                  <p className="font-medium">Шахта закрыта</p>
+                  <p className="text-muted-foreground">
+                    Копи алмазы через улучшения клика и обменник, чтобы открыть
+                    шахту.
+                  </p>
+                </div>
+                <div className="w-full space-y-2">
+                  <Button
+                    size="lg"
+                    className="w-full"
+                    onClick={unlockMine}
+                    disabled={!canUnlockMine}
+                  >
+                    <Gem className="h-4 w-4" />
+                    {canUnlockMine
+                      ? "Открыть шахту!"
+                      : `Открыть за ${MINE_UNLOCK_COST} ${pluralizeRu(MINE_UNLOCK_COST, "алмаз", "алмаза", "алмазов")}`}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    {canUnlockMine
+                      ? "Алмазов хватает — открывай!"
+                      : `Ещё ${formatNumber(MINE_UNLOCK_COST - diamonds)} ${pluralizeRu(MINE_UNLOCK_COST - diamonds, "алмаз", "алмаза", "алмазов")} до открытия`}
+                  </p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="flex flex-col">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <ArrowLeftRight className="h-5 w-5 text-violet-500" />
+              Обменник
+            </CardTitle>
+            <CardDescription>
+              Меняй накопленные клики на алмазы. Курс фиксированный:{" "}
+              {EXCHANGE_LABEL} кликов за 1 алмаз.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-1 flex-col gap-4">
+            <div className="flex items-center justify-center gap-3 rounded-lg border bg-muted/40 px-3 py-4">
+              <div className="flex flex-col items-center gap-1">
+                <MousePointerClick className="h-5 w-5 text-amber-500" />
+                <span className="text-sm font-semibold tabular-nums">
+                  {EXCHANGE_LABEL}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {pluralizeRu(EXCHANGE_COST, "клик", "клика", "кликов")}
+                </span>
+              </div>
+              <ArrowLeftRight className="h-4 w-4 text-muted-foreground" />
+              <div className="flex flex-col items-center gap-1">
+                <Gem className="h-5 w-5 text-sky-500" />
+                <span className="text-sm font-semibold tabular-nums">1</span>
+                <span className="text-xs text-muted-foreground">алмаз</span>
+              </div>
             </div>
 
             <div className="space-y-1 text-sm">
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Доход сейчас</span>
+                <span className="text-muted-foreground">Кликов скоплено</span>
                 <span className="font-semibold tabular-nums">
-                  +{formatNumber(mineIncome)} / 3 сек
+                  {formatNumber(pendingClicks)} / {EXCHANGE_LABEL}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Алмазов в запасе</span>
+                <span className="text-muted-foreground">Можно обменять</span>
                 <span className="font-semibold tabular-nums">
-                  {formatNumber(diamonds)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1 text-muted-foreground">
-                  <TrendingUp className="h-4 w-4 text-emerald-500" />
-                  После покупки
-                </span>
-                <span className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                  +{formatNumber(mineIncome * 2)} / 3 сек
+                  {formatNumber(Math.floor(pendingClicks / EXCHANGE_COST))}{" "}
+                  {pluralizeRu(
+                    Math.floor(pendingClicks / EXCHANGE_COST),
+                    "алмаз",
+                    "алмаза",
+                    "алмазов"
+                  )}
                 </span>
               </div>
             </div>
@@ -505,18 +612,16 @@ export function ClickerGame() {
               <Button
                 size="lg"
                 className="w-full"
-                onClick={buyMineUpgrade}
-                disabled={!canBuyMine}
+                onClick={exchangeClicks}
+                disabled={!canExchange}
               >
-                <Gem className="h-4 w-4" />
-                {canBuyMine
-                  ? "Улучшить шахту!"
-                  : `Купить за ${formatNumber(mineCost)} ${pluralizeRu(mineCost, "алмаз", "алмаза", "алмазов")}`}
+                <ArrowLeftRight className="h-4 w-4" />
+                {canExchange
+                  ? "Обменять на алмаз!"
+                  : `Накопи ещё ${formatNumber(EXCHANGE_COST - pendingClicks)} ${pluralizeRu(EXCHANGE_COST - pendingClicks, "клик", "клика", "кликов")}`}
               </Button>
               <p className="text-xs text-muted-foreground">
-                {canBuyMine
-                  ? "Алмазов хватает — улучшай!"
-                  : `Ещё ${formatNumber(mineCost - diamonds)} ${pluralizeRu(mineCost - diamonds, "алмаз", "алмаза", "алмазов")} до улучшения`}
+                Обмен тратит только клики — очки остаются на месте.
               </p>
             </div>
           </CardContent>
