@@ -269,8 +269,8 @@ export function ClickerGame() {
         </p>
       </header>
 
-      <div className="grid gap-6 md:grid-cols-[1fr_22rem] md:items-stretch">
-        <Card className="flex flex-col">
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 lg:items-stretch">
+        <Card className="flex flex-col md:col-span-2 lg:col-span-1">
           <CardHeader className="items-center space-y-2 text-center">
             <CardDescription>Твои очки</CardDescription>
             <div className="text-5xl font-bold tabular-nums sm:text-6xl">
@@ -319,11 +319,10 @@ export function ClickerGame() {
           </CardContent>
         </Card>
 
-        <div className="flex flex-col gap-6">
-          <Card className="flex flex-col">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Zap className="h-5 w-5 text-amber-500" />
+        <Card className="flex flex-col">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Zap className="h-5 w-5 text-amber-500" />
               Улучшение клика
             </CardTitle>
             <CardDescription>
@@ -397,6 +396,68 @@ export function ClickerGame() {
                 <RotateCcw className="h-4 w-4" />
                 Сбросить прогресс
               </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="flex flex-col">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Pickaxe className="h-5 w-5 text-sky-500" />
+              Шахта
+            </CardTitle>
+            <CardDescription>
+              Приносит монеты каждые 3 секунды. Улучшения — только за алмазы,
+              каждый уровень дороже вдвое.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-1 flex-col gap-4">
+            <div className="flex items-center justify-between rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+              <span className="text-muted-foreground">Уровень шахты</span>
+              <Badge variant="outline">{mineLevel}</Badge>
+            </div>
+
+            <div className="space-y-1 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Доход сейчас</span>
+                <span className="font-semibold tabular-nums">
+                  +{formatNumber(mineIncome)} / 3 сек
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Алмазов в запасе</span>
+                <span className="font-semibold tabular-nums">
+                  {formatNumber(diamonds)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1 text-muted-foreground">
+                  <TrendingUp className="h-4 w-4 text-emerald-500" />
+                  После покупки
+                </span>
+                <span className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  +{formatNumber(mineIncome * 2)} / 3 сек
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-auto space-y-2">
+              <Button
+                size="lg"
+                className="w-full"
+                onClick={buyMineUpgrade}
+                disabled={!canBuyMine}
+              >
+                <Gem className="h-4 w-4" />
+                {canBuyMine
+                  ? "Улучшить шахту!"
+                  : `Купить за ${formatNumber(mineCost)} ${pluralizeRu(mineCost, "алмаз", "алмаза", "алмазов")}`}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                {canBuyMine
+                  ? "Алмазов хватает — улучшай!"
+                  : `Ещё ${formatNumber(mineCost - diamonds)} ${pluralizeRu(mineCost - diamonds, "алмаз", "алмаза", "алмазов")} до улучшения`}
+              </p>
             </div>
           </CardContent>
         </Card>
